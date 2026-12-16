@@ -30,6 +30,16 @@ Verbali Riunioni accompagna dalla registrazione di una riunione scolastica al ve
 
 Per usare gli studenti già inseriti nell'Anonimizzatore, esporta da lì il backup cifrato (Archivio, "Esporta backup cifrato"), importalo al passaggio 3 e usa la stessa password. I codici sono gli stessi nei due programmi.
 
+### Controllo all'avvio
+
+A ogni avvio il programma verifica file, librerie, modelli e pseudonimizzatore, e riconosce anche i download interrotti.
+
+- Librerie e modelli mancanti vengono scaricati di nuovo.
+- Se manca solo la parte audio o lo pseudonimizzatore, il programma si apre lo stesso e spiega cosa non è disponibile. Dopo aver rimesso il file, premi "Controlla di nuovo".
+- Se mancano file del programma, l'avvio si ferma e mostra quali.
+
+Per il solo controllo: `node controlli.js`.
+
 ### Per una buona trascrizione
 
 - Metti il microfono al centro del tavolo, meglio se da conferenza.
@@ -91,6 +101,8 @@ Verbali Riunioni ("meeting minutes") takes a school meeting from recording to mi
 1. Copy `Anonimizzatore_Studenti.html` into this folder, or put its path in `dati-locali/impostazioni.json`: `{"pseudonimizzatore": "C:/path/Anonimizzatore_Studenti.html"}`.
 2. Double-click `Avvia Verbali.bat`.
 3. Follow the five steps.
+
+At every start the app checks its files, libraries, models and the pseudonymiser. It downloads missing libraries and models again, and explains anything it cannot fix.
 
 To reuse students already entered in the Anonimizzatore, export its encrypted backup, import it at step 3 and use the same password.
 

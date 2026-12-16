@@ -8,6 +8,7 @@ import { Pseudonimi } from './pseudonimi.js';
 import { trovaSospetti } from './sospetti.js';
 import { gemini, leggiSkill, modelli, richiesta } from './ai.js';
 import { creaWord } from './documento.js';
+import { controlla, pythonAudio, trovaMotore } from './controlli.js';
 
 const QUI = path.dirname(fileURLToPath(import.meta.url));
 const DATI = process.env.VERBALI_DATI || path.join(QUI, 'dati-locali');
@@ -15,7 +16,6 @@ const RIUNIONI = path.join(DATI, 'riunioni');
 const PORT = Number(process.env.PORT) || 4330;
 const SKILL = path.join(QUI, 'skill', 'verbale-scuola', 'SKILL.md');
 const IMPOSTAZIONI = path.join(DATI, 'impostazioni.json');
-const NOME_MOTORE = 'Anonimizzatore_Studenti.html';
 fs.mkdirSync(RIUNIONI, { recursive: true });
 
 const leggi = (f, altrimenti) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return altrimenti; } };
@@ -26,13 +26,15 @@ const impostazioni = { scuola: '', modello: 'gemini-flash-latest', ...leggi(IMPO
 
 /* ---------- pseudonimizzatore ---------- */
 let pseudonimi = null;
-let erroreMotore = '';
-{
-  const file = [process.env.PSEUDONIMIZZATORE, impostazioni.pseudonimizzatore, path.join(QUI, NOME_MOTORE)].find((f) => f && fs.existsSync(f));
-  if (!file) erroreMotore = `Pseudonimizzatore non trovato: copia ${NOME_MOTORE} nella cartella del programma e riavvia.`;
-  else try { pseudonimi = new Pseudonimi(file, path.join(DATI, 'archivi')); } catch (e) { erroreMotore = e.message; }
+let problemi = [];
+/** Ripete i controlli; se lo pseudonimizzatore è stato aggiunto nel frattempo, lo carica. */
+async function verifica() {
+  problemi = await controlla(QUI, DATI);
+  if (!pseudonimi && !problemi.some((p) => p.id === 'pseudonimizzatore')) pseudonimi = new Pseudonimi(trovaMotore(QUI, DATI), path.join(DATI, 'archivi'));
 }
-const ps = () => { if (!pseudonimi) throw errore(503, erroreMotore); return pseudonimi; };
+const spiega = (id) => { const p = problemi.find((x) => x.id === id); return p && `${p.testo} ${p.rimedio}`; };
+await verifica();
+const ps = () => { if (!pseudonimi) throw errore(503, spiega('pseudonimizzatore') || 'Pseudonimizzatore non disponibile.'); return pseudonimi; };
 let inattivo;
 const tieniAperto = () => { // dopo un'ora senza attività serve di nuovo la password
   clearTimeout(inattivo);
@@ -90,8 +92,7 @@ function trascrivi(r) {
   if ([...lavori.values()].some((l) => l.processo)) throw errore(409, 'È in corso la trascrizione di un\'altra riunione: attendi che finisca.');
   const audio = fileAudio(r.id);
   if (!audio) throw errore(400, 'Non c\'è una registrazione da trascrivere.');
-  const python = path.join(QUI, 'audio', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const p = spawn(python, [path.join(QUI, 'audio', 'trascrivi.py')], { windowsHide: true });
+  const p = spawn(pythonAudio(QUI), [path.join(QUI, 'audio', 'trascrivi.py')], { windowsHide: true });
   const l = { fase: 'avvio', avanzamento: 0, errore: '', processo: p };
   lavori.set(r.id, l);
   let resto = '';
@@ -169,10 +170,10 @@ async function chiaveApi() {
 /* ---------- API ---------- */
 const API = {
   'GET stato': () => ({
-    motore: !!pseudonimi, erroreMotore, aperto: !!pseudonimi?.aperto, persone: pseudonimi?.persone || 0,
-    modelli: fs.existsSync(path.join(QUI, 'modelli', 'whisper', 'completo')),
+    motore: !!pseudonimi, problemi, aperto: !!pseudonimi?.aperto, persone: pseudonimi?.persone || 0,
     scuola: impostazioni.scuola, modello: impostazioni.modello, chiave: !!(impostazioni.chiave || process.env.GEMINI_API_KEY),
   }),
+  'POST controlla': async () => { await verifica(); return {}; },
 
   // Pseudonimizzatore: queste chiamate sono pensate anche per altri software.
   'POST sblocca': async ({ b }) => ({ aperto: await ps().sblocca(String(b.password || ''), b.crea === true) }),
@@ -231,7 +232,12 @@ const API = {
     }
     return perUi(r);
   },
-  'POST riunioni/:id/trascrivi': ({ r }) => { trascrivi(r); return perUi(r); },
+  'POST riunioni/:id/trascrivi': async ({ r }) => {
+    await verifica();
+    if (spiega('audio')) throw errore(503, spiega('audio'));
+    trascrivi(r);
+    return perUi(r);
+  },
   'PATCH riunioni/:id/battuta': ({ r, b }) => {
     const x = r.battute?.[b.indice];
     if (!x) throw errore(404, 'Battuta non trovata.');

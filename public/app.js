@@ -66,12 +66,28 @@ function scaricaJson(o, nome) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+/* ---------- file mancanti ---------- */
+const avvisiFile = (id) => (stato.problemi || []).filter((p) => !id || p.id === id).map((p) => `<div class="nota male"><b>${esc(p.testo)}</b><p>${esc(p.rimedio)}</p>
+  ${p.manca.length ? `<details><summary>File mancanti (${p.manca.length})</summary><ul>${p.manca.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
+  <button class="piccolo" data-ricontrolla>Controlla di nuovo</button></div>`).join('');
+vista.addEventListener('click', (e) => {
+  if (e.target.matches('[data-ricontrolla]')) {
+    fai(e.target, async () => {
+      await api('POST', 'controlla');
+      await aggiornaStato();
+      if (!stato.problemi.length) avvisa('Tutti i file necessari sono presenti.', true);
+      if (r) mostra(); else await casa();
+    }, 'Controllo...');
+  }
+});
+
 /* ---------- elenco ---------- */
 async function casa() {
   if (registrazione) return avvisa('Termina prima la registrazione.');
   r = null;
   const elenco = await api('GET', 'riunioni');
   vista.innerHTML = `
+    ${avvisiFile()}
     <section><h1>Dalla registrazione al verbale</h1>
       <p class="aiuto">Audio, trascrizione e nomi restano su questo computer. All'AI esterna arriva solo un testo con i codici al posto dei nomi.</p>
       <button class="primario" id="nuova">Nuova riunione</button></section>
@@ -265,7 +281,7 @@ function passoTrascrizione(el) {
     return;
   }
   const voci = [...new Set((r.battute || []).map((b) => b.voce))].sort((a, b) => a - b);
-  el.innerHTML = `
+  el.innerHTML = `${avvisiFile('audio')}
     <section><h2>${r.battute ? 'Ripeti la trascrizione' : 'Trascrivi la registrazione'}</h2>
       ${l?.errore ? `<p class="nota male">${esc(l.errore)}</p>` : ''}
       ${r.audio ? `<div class="griglia"><label class="campo">Quante persone parlano?<small>Se lo sai, le voci vengono divise meglio. Lascia vuoto per il calcolo automatico.</small>
@@ -328,7 +344,7 @@ lettore.ontimeupdate = () => { if (lettore.currentTime >= fineAscolto + 0.2) let
 
 /* ---------- 3. nomi protetti ---------- */
 function moduloSblocco(el) {
-  if (!stato.motore) { el.innerHTML = `<section><h2>Pseudonimizzatore</h2><p class="nota male">${esc(stato.erroreMotore)}</p></section>`; return; }
+  if (!stato.motore) { el.innerHTML = `<section><h2>Pseudonimizzatore</h2>${avvisiFile('pseudonimizzatore')}</section>`; return; }
   el.innerHTML = `<section><h2>Apri l'archivio dei nomi</h2>
     <p class="aiuto">Usa la stessa password dell'Anonimizzatore Dati Studenti: i codici saranno gli stessi. Per ritrovare gli studenti già inseriti lì, importa il suo backup cifrato.</p>
     <form id="sblocco"><div class="griglia"><label class="campo">Password<input type="password" id="pw" autocomplete="current-password" required></label>
