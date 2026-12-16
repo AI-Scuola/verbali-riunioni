@@ -24,9 +24,10 @@ Verbali Riunioni accompagna dalla registrazione di una riunione scolastica al ve
 
 ### Come si usa
 
-1. Copia `Anonimizzatore_Studenti.html` in questa cartella. In alternativa scrivi il suo percorso in `dati-locali/impostazioni.json`: `{"pseudonimizzatore": "C:/percorso/Anonimizzatore_Studenti.html"}`.
-2. Fai doppio clic su `Avvia Verbali.bat`.
-3. Segui i cinque passaggi.
+1. Scarica [lo ZIP](https://github.com/AI-Scuola/verbali-riunioni/archive/refs/heads/main.zip) ed estrailo.
+2. Copia `Anonimizzatore_Studenti.html` in questa cartella. In alternativa scrivi il suo percorso in `dati-locali/impostazioni.json`: `{"pseudonimizzatore": "C:/percorso/Anonimizzatore_Studenti.html"}`.
+3. Fai doppio clic su `Avvia Verbali.bat`.
+4. Segui i cinque passaggi.
 
 Per usare gli studenti già inseriti nell'Anonimizzatore, esporta da lì il backup cifrato (Archivio, "Esporta backup cifrato"), importalo al passaggio 3 e usa la stessa password. I codici sono gli stessi nei due programmi.
 
@@ -76,6 +77,10 @@ Con l'archivio aperto, qualsiasi programma del computer può chiedere di riprist
 - `pseudonimi.js` carica il motore dal file HTML dell'Anonimizzatore senza modificarlo. Se la struttura del file cambia, il programma lo segnala all'avvio.
 - Modelli: Whisper large-v3-turbo tramite faster-whisper; pyannote segmentation 3.0 e WeSpeaker ResNet34 tramite sherpa-onnx.
 
+Dopo aver clonato il repo, un doppio clic su `Attiva sincronizzazione.bat` allinea ogni commit con GitHub e blocca i file che sembrano riservati.
+
+Fa parte di [AI a Scuola](https://github.com/AI-Scuola/aiascuola), la raccolta di software per le scuole.
+
 ## English
 
 Verbali Riunioni ("meeting minutes") takes a school meeting from recording to minutes in Word. Audio, transcript and names stay on the computer. The external AI only receives text with codes in place of names. The interface is in Italian.
@@ -98,9 +103,10 @@ Verbali Riunioni ("meeting minutes") takes a school meeting from recording to mi
 
 ### How to use it
 
-1. Copy `Anonimizzatore_Studenti.html` into this folder, or put its path in `dati-locali/impostazioni.json`: `{"pseudonimizzatore": "C:/path/Anonimizzatore_Studenti.html"}`.
-2. Double-click `Avvia Verbali.bat`.
-3. Follow the five steps.
+1. Download [the ZIP](https://github.com/AI-Scuola/verbali-riunioni/archive/refs/heads/main.zip) and extract it.
+2. Copy `Anonimizzatore_Studenti.html` into this folder, or put its path in `dati-locali/impostazioni.json`: `{"pseudonimizzatore": "C:/path/Anonimizzatore_Studenti.html"}`.
+3. Double-click `Avvia Verbali.bat`.
+4. Follow the five steps.
 
 At every start the app checks its files, libraries, models and the pseudonymiser. It downloads missing libraries and models again, and explains anything it cannot fix.
 
@@ -119,3 +125,7 @@ While the app is open, other programs on the same computer can use the pseudonym
 ### For developers
 
 Run `npm start` to launch and `npm test` for the tests. The default port is 4330; change it with `PORT`. The AI instructions are in `skill/verbale-scuola/SKILL.md`.
+
+After cloning, double-click `Attiva sincronizzazione.bat` to sync every commit with GitHub and block files that look confidential.
+
+Part of [AI a Scuola](https://github.com/AI-Scuola/aiascuola), a collection of software for schools.
