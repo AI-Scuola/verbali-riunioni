@@ -1,0 +1,9 @@
+[project]
+name = "verbali-audio"
+version = "1.0.0"
+description = "Trascrizione locale e separazione delle voci per Verbali Riunioni"
+requires-python = ">=3.11,<3.14"
+dependencies = ["faster-whisper>=1.1", "sherpa-onnx>=1.12", "numpy", "av<17"]
+
+[tool.uv]
+package = false

@@ -1,0 +1,88 @@
+@font-face { font-family: Bricolage; src: url(/font.woff2) format("woff2"); font-weight: 200 800; font-stretch: 75% 100%; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --ink: #0f2f45; --soft: #47657a; --line: #c3d6df; --accent: #17635a; --bad: #a3210a; --sun: #ffd147; }
+body { font: 500 16px/1.5 Bricolage, "Segoe UI", sans-serif; color: var(--ink); background: #eaf4f8; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 16px; max-width: 920px; margin: 0 auto; padding: 18px 20px; }
+#casa { font-size: 20px; font-weight: 800; letter-spacing: -.01em; margin-right: auto; }
+#stato { color: var(--soft); font-size: 15px; }
+main { max-width: 920px; margin: 0 auto; padding: 8px 20px 100px; }
+h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 800; line-height: 1.1; letter-spacing: -.025em; text-wrap: balance; }
+h2 { font-size: 21px; font-weight: 700; margin-bottom: 8px; }
+h3 { font-size: 17px; font-weight: 700; margin: 22px 0 6px; }
+section { padding: 26px 0; border-bottom: 1px solid var(--line); }
+section:last-child { border: 0; }
+.aiuto { color: var(--soft); max-width: 66ch; margin-bottom: 12px; }
+.riga { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+
+button, select, input, textarea { font: inherit; color: inherit; }
+button, .bottone, select { min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 10px; background: transparent; cursor: pointer; }
+.bottone { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+button:hover, .bottone:hover { background: #0f2f4514; }
+.primario { background: var(--accent); border-color: var(--accent); color: #fff; }
+.primario:hover { background: #0f4a43; }
+.grave { border-color: var(--bad); color: var(--bad); }
+.nudo { border: 0; padding: 0 4px; }
+.piccolo { min-height: 34px; padding: 0 12px; border-radius: 8px; font-size: 15px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid #1f3fb8; outline-offset: 2px; }
+input:not([type=checkbox], [type=file]), textarea, select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #7d97a6; border-radius: 10px; background: #fff; }
+textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+label.spunta { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+label.campo { display: grid; gap: 4px; align-content: start; }
+label.campo small { color: var(--soft); font-size: 15px; }
+.griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 12px 0; }
+.largo { grid-column: 1 / -1; }
+
+nav ol { display: flex; flex-wrap: wrap; list-style: none; border: 1px solid var(--ink); border-radius: 10px; overflow: hidden; margin-top: 18px; }
+nav li { flex: 1 1 auto; }
+nav button { width: 100%; border: 0; border-radius: 0; padding: 0 12px; }
+nav button:focus-visible { outline-offset: -4px; }
+nav button[aria-current=step] { background: var(--ink); color: #fff; }
+
+#riunioni { list-style: none; }
+#riunioni button { display: flex; justify-content: space-between; gap: 16px; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 4px; }
+#riunioni b { font-weight: 700; }
+#riunioni span { color: var(--soft); white-space: nowrap; }
+
+#registratore { background: var(--sun); border-radius: 20px; padding: 24px 28px; margin: 12px 0; }
+#registratore[data-attivo=si] { background: #ff9d7a; }
+#tempo { font-size: clamp(42px, 9vw, 68px); font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+.barra { height: 8px; border-radius: 4px; background: #0f2f4526; overflow: hidden; margin: 12px 0; }
+.barra i { display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
+#registratore select { background: #ffffff80; max-width: 340px; }
+
+.voce { display: grid; grid-template-columns: 90px 1fr 1fr auto; gap: 12px; align-items: center; padding: 8px 0; }
+.battuta { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.battuta select { min-height: 36px; padding: 0 8px; font-size: 15px; }
+.battuta p { padding: 4px 8px; border-radius: 8px; max-width: 72ch; }
+.battuta p:hover { background: #fff; }
+.battuta p:focus { background: #fff; }
+.battuta .chi { display: grid; gap: 6px; align-content: start; }
+
+.foglio { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; max-height: 480px; overflow: auto; white-space: pre-wrap; max-width: 100%; }
+mark { background: #cfe9d8; color: inherit; border-radius: 4px; padding: 0 3px; font-weight: 700; }
+mark.dubbio { background: var(--sun); }
+.sospetto { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr auto; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sospetto small { color: var(--soft); font-size: 15px; }
+.sospetto div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.nota { border-radius: 12px; padding: 12px 16px; margin: 12px 0; background: #fff4cc; max-width: 76ch; }
+.nota.ok { background: #d9efe1; }
+.nota.male { background: #fbdcd3; }
+.nota ul { padding-left: 20px; }
+#verbale { min-height: 460px; }
+summary { cursor: pointer; padding: 10px 0; font-weight: 700; }
+
+dialog { margin: auto; width: min(620px, 92vw); max-height: 90vh; border: 0; border-radius: 20px; padding: 28px; color: inherit; background: #f7fbfd; }
+dialog::backdrop { background: #0f2f4580; }
+#avviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 90vw; background: var(--bad); color: #fff; padding: 14px 22px; border-radius: 10px; z-index: 5; }
+#avviso.ok { background: var(--accent); }
+
+@media (max-width: 640px) {
+  .voce, .battuta, .sospetto { grid-template-columns: 1fr; }
+  .sospetto div { justify-content: flex-start; }
+  nav li { flex-basis: 100%; }
+  header { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
