@@ -69,6 +69,22 @@ test('raggruppa: accenti intatti e stessa persona con lo stesso numero', { skip:
   fs.rmSync(cartella, { recursive: true });
 });
 
+test('i tratti di parlato senza testo vengono trovati e segnalati', { skip: senzaPython }, () => {
+  const codice = `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import elabora as e
+audio = np.full(e.HZ * 30, 0.1, 'f4')
+audio[e.HZ * 20:] = 0.0001
+tratti = [[0, 10, 0, None, 1], [12, 18, 0, None, 1], [22, 28, 0, None, 1]]
+parole = [[k / 2, k / 2 + 0.4, ' a'] for k in range(20)]
+print(json.dumps([e.buchi(tratti, parole, 30), [p for p in e.recupera(None, audio, tratti, parole) if '[' in p[2]]]))`;
+  const [buchi, segnati] = JSON.parse(spawnSync(python, ['-c', codice, QUI]).stdout.toString());
+  assert.deepEqual(buchi, [[12, 18], [22, 28]]);
+  assert.deepEqual(segnati, [[12, 18, ' [incomprensibile]']]); // il secondo è silenzio
+});
+
 test('server: registrazione a pezzi, note, unioni ed esportazione', async () => {
   const dati = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-'));
   const prova = net.createServer().listen(0, '127.0.0.1'); // una porta libera: se è occupata, il server esce subito

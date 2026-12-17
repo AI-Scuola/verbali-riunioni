@@ -64,9 +64,12 @@ async function casa() {
     ${problemi.map((p) => `<div class="nr-messaggio errore"><strong>${esc(p.testo)}</strong>${esc(p.rimedio)}</div>`).join('')}
     <section><h1>Registra la riunione</h1>
       <div id="registratore"><div id="tempo">00:00:00</div>
-        <div class="barra" aria-hidden="true"><i id="livello"></i></div>
+        <small id="etichettaMicrofono" hidden>Microfono</small><div class="barra" aria-hidden="true"><i id="livello"></i></div>
+        <div id="barraComputer" hidden><small>Audio del computer</small><div class="barra" aria-hidden="true"><i id="livelloComputer"></i></div></div>
         <div class="riga"><button id="avvia" class="nr-bottone primario">Registra</button><button id="pausa" class="nr-bottone" hidden>Pausa</button>
-          <label class="nr-campo">Microfono <select id="microfono"><option value="">Predefinito</option></select></label></div></div>
+          <label class="nr-campo">Riunione <select id="luogo"><option value="presenza">In presenza: microfono</option><option value="online">Online: microfono e computer</option></select></label>
+          <label class="nr-campo">Microfono <select id="microfono"><option value="">Predefinito</option></select></label></div>
+        <p id="guidaOnline" hidden>Usa le cuffie. Quando premi Registra il browser chiede cosa condividere: scegli <b>Schermo intero</b>, oppure la scheda della riunione, e attiva <b>la condivisione dell'audio</b>. Viene salvato solo l'audio, non le immagini.</p></div>
       <p class="nr-tenue">Informa i presenti che la riunione viene registrata. L'audio si salva su questo computer ogni pochi secondi, e quando termini parte la trascrizione.</p>
       ${sceltaMotore()}
       <button id="scegli" class="nr-bottone">Usa un file audio</button><input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.webm,.mp4" hidden></section>
@@ -75,6 +78,7 @@ async function casa() {
   $$('#riunioni button').forEach((b) => { b.onclick = () => fai(b, async () => { r = await api('GET', `riunioni/${b.dataset.id}`); mostra(); scrollTo(0, 0); }); });
   $('#avvia').onclick = (e) => (registrazione ? termina() : fai(e.target, avvia));
   $('#pausa').onclick = pausa;
+  $('#luogo').onchange = (e) => { $('#guidaOnline').hidden = e.target.value !== 'online'; };
   $('#scegli').onclick = () => $('#file').click();
   $('#file').onchange = (e) => {
     const f = e.target.files[0];
@@ -106,19 +110,37 @@ async function apriETrascrivi(id) {
   try { r = await diR('POST', '/trascrivi', { motore: motoreScelto() }); } finally { mostra(); }
 }
 
+/** Audio del computer, cioè le voci degli altri nelle riunioni online. Il browser lo concede solo insieme allo schermo. */
+async function audioComputer() {
+  let schermo;
+  try {
+    schermo = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 1 }, systemAudio: 'include', // le immagini non vengono usate
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+    });
+  } catch { throw new Error('Condivisione annullata: per registrare una riunione online serve l\'audio del computer.'); }
+  if (!schermo.getAudioTracks().length) {
+    schermo.getTracks().forEach((t) => t.stop());
+    throw new Error('Manca l\'audio: premi di nuovo Registra e, nella finestra del browser, attiva la condivisione dell\'audio.');
+  }
+  return schermo;
+}
+
 async function avvia() {
+  const online = $('#luogo').value === 'online';
+  const schermo = online ? await audioComputer() : null; // per primo: il browser lo permette solo subito dopo il clic
+  const spegni = () => [flusso, schermo].forEach((f) => f?.getTracks().forEach((t) => t.stop()));
   let flusso;
   try {
     // La riduzione del rumore taglia le voci lontane dal microfono, quindi resta spenta.
-    flusso = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $('#microfono').value || undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
-  } catch { throw new Error('Microfono non disponibile: collegalo e consenti al browser di usarlo.'); }
+    // L'eco si toglie solo online, dove senza cuffie le voci degli altri entrerebbero due volte.
+    flusso = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: $('#microfono').value || undefined, echoCancellation: online, noiseSuppression: false, autoGainControl: true } });
+  } catch { spegni(); throw new Error('Microfono non disponibile: collegalo e consenti al browser di usarlo.'); }
   let nuova;
-  try { nuova = await api('POST', 'riunioni'); } catch (e) { flusso.getTracks().forEach((t) => t.stop()); throw e; }
-  const mr = new MediaRecorder(flusso, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 96000 });
-  const contesto = new AudioContext();
-  const analisi = contesto.createAnalyser();
-  contesto.createMediaStreamSource(flusso).connect(analisi);
-  const reg = { id: nuova.id, mr, flusso, contesto, passato: 0, da: Date.now(), coda: Promise.resolve(), scritti: 0 };
+  try { nuova = await api('POST', 'riunioni'); } catch (e) { spegni(); throw e; }
+  const { contesto, misure, uscita } = mescola(flusso, schermo);
+  const mr = new MediaRecorder(uscita, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 96000 });
+  const reg = { id: nuova.id, mr, spegni, contesto, passato: 0, da: Date.now(), coda: Promise.resolve(), scritti: 0 };
   registrazione = reg;
   mr.ondataavailable = ({ data }) => {
     if (!data.size) return;
@@ -137,23 +159,52 @@ async function avvia() {
   };
   mr.start(5000);
   flusso.getAudioTracks()[0].onended = () => { if (registrazione === reg) { avvisa('Il microfono si è scollegato: la registrazione è stata fermata.'); termina(); } };
+  schermo?.getAudioTracks()[0].addEventListener('ended', () => {
+    if (registrazione === reg && !reg.chiude) avvisa('La condivisione si è interrotta: da ora viene registrato solo il microfono. Per riprendere l\'audio del computer, termina e avvia una nuova registrazione.');
+  });
   const sveglia = () => navigator.wakeLock?.request('screen').then((w) => { if (registrazione === reg) reg.sveglia = w; else w.release(); }).catch(() => {});
   reg.riaccendi = () => { if (document.visibilityState === 'visible') sveglia(); }; // il browser lo toglie quando si cambia scheda
   document.addEventListener('visibilitychange', reg.riaccendi);
   sveglia();
-  const campioni = new Float32Array(analisi.fftSize);
+  const campioni = new Float32Array(2048);
   reg.timer = setInterval(() => {
     const attiva = mr.state === 'recording';
     $('#tempo').textContent = orario((reg.passato + (attiva ? Date.now() - reg.da : 0)) / 1000);
-    analisi.getFloatTimeDomainData(campioni);
-    const rms = Math.sqrt(campioni.reduce((s, x) => s + x * x, 0) / campioni.length);
-    $('#livello').style.transform = `scaleX(${attiva ? Math.min(1, rms * 6) : 0})`;
+    misure.forEach(([barra, analisi]) => {
+      analisi.getFloatTimeDomainData(campioni);
+      const rms = Math.sqrt(campioni.reduce((s, x) => s + x * x, 0) / campioni.length);
+      $(barra).style.transform = `scaleX(${attiva ? Math.min(1, rms * 6) : 0})`;
+    });
   }, 150);
   $('#registratore').dataset.attivo = 'si';
   $('#avvia').textContent = 'Termina e trascrivi';
   $('#pausa').hidden = false;
   $('#microfono').parentElement.hidden = true;
+  $('#luogo').parentElement.hidden = true;
+  $('#guidaOnline').hidden = true;
+  $('#barraComputer').hidden = !schermo;
+  $('#etichettaMicrofono').hidden = !schermo;
   $('#scegli').disabled = true;
+}
+/** Unisce microfono e audio del computer in una sola traccia. "misure" serve alle barre del volume. */
+function mescola(flusso, schermo) {
+  const contesto = new AudioContext();
+  const misura = (f) => {
+    const analisi = contesto.createAnalyser();
+    const sorgente = contesto.createMediaStreamSource(f);
+    sorgente.connect(analisi);
+    return { analisi, sorgente };
+  };
+  const microfono = misura(flusso);
+  if (!schermo) return { contesto, misure: [['#livello', microfono.analisi]], uscita: flusso };
+  const computer = misura(new MediaStream(schermo.getAudioTracks()));
+  const limite = new DynamicsCompressorNode(contesto, { threshold: -6, knee: 0, ratio: 20, attack: 0.003 }); // due voci insieme non distorcono
+  const uscita = contesto.createMediaStreamDestination();
+  microfono.sorgente.connect(limite);
+  computer.sorgente.connect(limite);
+  limite.connect(uscita);
+  contesto.resume();
+  return { contesto, misure: [['#livello', microfono.analisi], ['#livelloComputer', computer.analisi]], uscita: uscita.stream };
 }
 function pausa() {
   const { mr } = registrazione;
@@ -168,7 +219,7 @@ async function termina() {
   await fai($('#avvia'), async () => {
     await new Promise((ok) => { if (reg.mr.state === 'inactive') ok(); else { reg.mr.onstop = ok; reg.mr.stop(); } });
     clearInterval(reg.timer);
-    reg.flusso.getTracks().forEach((t) => t.stop());
+    reg.spegni();
     reg.contesto.close();
     document.removeEventListener('visibilitychange', reg.riaccendi);
     reg.sveglia?.release();

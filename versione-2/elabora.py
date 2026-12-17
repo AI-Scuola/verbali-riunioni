@@ -29,6 +29,9 @@ SEME = 1.0  # sotto questa durata un gruppo non serve a trovare le persone, vien
 MINIMO = 4.0  # sotto questa durata non nasce uno speaker: va al più simile
 DUBBIO = 0.35  # somiglianza sotto la quale l'attribuzione è segnata come incerta
 
+BUCO = 1.5  # secondi di parlato senza testo oltre i quali si riprova a trascrivere
+SILENZIO = 0.003  # sotto questo volume (-50 dB) è solo rumore di fondo
+
 
 def unitario(v):
     return v / (np.linalg.norm(v) + 1e-9)
@@ -167,31 +170,74 @@ def raggruppa(tratti, quante: int = 0):
 
 
 # ---------- testo ----------
-def parakeet(campioni):
-    """Parole (inizio, fine, testo) con Parakeet, una frase alla volta."""
+def carica_parakeet():
     import sherpa_onnx as so
+
+    d = base.MODELLI / "parakeet"
+    if not (d / "completo").exists():
+        return None
+    return so.OfflineRecognizer.from_transducer(
+        encoder=str(d / "encoder.int8.onnx"), decoder=str(d / "decoder.int8.onnx"), joiner=str(d / "joiner.int8.onnx"),
+        tokens=str(d / "tokens.txt"), num_threads=base.THREADS, model_type="nemo_transducer")
+
+
+def decodifica(modello, campioni, da: int, a: int):
+    """Parole (inizio, fine, testo) tra due posizioni dell'audio."""
+    flusso = modello.create_stream()
+    flusso.accept_waveform(HZ, campioni[da:a])
+    modello.decode_stream(flusso)
+    r, parole = flusso.result, []
+    for i, (pezzo, t) in enumerate(zip(r.tokens, r.timestamps)):
+        inizio = da / HZ + t
+        fine = min(inizio + max(r.durations[i] if i < len(r.durations) else 0, 0.08), a / HZ)
+        if i == 0 or pezzo[:1] in " \u2581":  # il segno iniziale indica una parola nuova
+            parole.append([inizio, fine, " " + pezzo.lstrip(" \u2581")])
+        else:
+            parole[-1][1:] = [fine, parole[-1][2] + pezzo]
+    return parole
+
+
+def parakeet(modello, campioni):
+    """Trascrive con Parakeet, una frase alla volta."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     base.invia(fase="trascrizione", avanzamento=0)
-    d = base.MODELLI / "parakeet"
-    modello = so.OfflineRecognizer.from_transducer(
-        encoder=str(d / "encoder.int8.onnx"), decoder=str(d / "decoder.int8.onnx"), joiner=str(d / "joiner.int8.onnx"),
-        tokens=str(d / "tokens.txt"), num_threads=base.THREADS, model_type="nemo_transducer")
     parole = []
     for p in get_speech_timestamps(campioni, VadOptions(min_silence_duration_ms=400, speech_pad_ms=200, max_speech_duration_s=24)):
-        flusso = modello.create_stream()
-        flusso.accept_waveform(HZ, campioni[p["start"]:p["end"]])
-        modello.decode_stream(flusso)
-        r, inizio, fine = flusso.result, p["start"] / HZ, p["end"] / HZ
-        for i, (pezzo, t) in enumerate(zip(r.tokens, r.timestamps)):
-            a = inizio + t
-            b = min(a + max(r.durations[i] if i < len(r.durations) else 0, 0.08), fine)
-            if i == 0 or pezzo[:1] in " ▁":  # il segno iniziale indica una parola nuova
-                parole.append([a, b, " " + pezzo.lstrip(" ▁")])
-            else:
-                parole[-1][1:] = [b, parole[-1][2] + pezzo]
+        parole += decodifica(modello, campioni, p["start"], p["end"])
         base.invia(fase="trascrizione", avanzamento=p["end"] / len(campioni))
     return parole
+
+
+def buchi(tratti, parole, durata: float):
+    """Intervalli (inizio, fine) in cui qualcuno parla ma non c'è testo."""
+    n = int(durata * 10) + 1
+    parlato, scritto = np.zeros(n, bool), np.zeros(n, bool)
+    for a, b, *_ in tratti:
+        parlato[int(a * 10):int(b * 10)] = True
+    for a, b, _ in parole:
+        scritto[max(0, int(a * 10) - 5):int(b * 10) + 5] = True
+    estremi = np.flatnonzero(np.diff(np.r_[False, parlato & ~scritto, False])).reshape(-1, 2) / 10
+    return [(float(a), float(b)) for a, b in estremi if b - a >= BUCO]
+
+
+def recupera(modello, campioni, tratti, parole):
+    """Riprova i tratti di parlato rimasti senza testo. Quelli che restano vuoti vengono segnalati."""
+    aggiunte = []
+    for a, b in buchi(tratti, parole, len(campioni) / HZ):
+        pezzo = campioni[int(a * HZ):int(b * HZ)]
+        if np.sqrt((pezzo ** 2).mean()) < SILENZIO:
+            continue
+        trovate = []
+        if modello:
+            for k in np.arange(a, b, 24):
+                da, al = max(0, int((k - 0.3) * HZ)), min(len(campioni), int((min(k + 24, b) + 0.3) * HZ))
+                tratto = campioni[da:al]
+                forte = np.zeros(al, "f4")
+                forte[da:] = tratto * (0.5 / np.abs(tratto).max())  # alza le voci lontane
+                trovate += [p for p in decodifica(modello, forte, da, al) if k <= (p[0] + p[1]) / 2 < min(k + 24, b)]
+        aggiunte += trovate or ([[a, b, " [incomprensibile]"]] if b - a >= 2 else [])
+    return sorted(parole + aggiunte, key=lambda p: p[0])
 
 
 def risultato(analisi, quante: int):
@@ -219,10 +265,16 @@ def main() -> None:
         raise RuntimeError("La registrazione è vuota o troppo breve.")
     base.salva_wav(campioni, req["wav"])
     tratti = trova_tratti(campioni)
-    accurata = req.get("motore") == "accurata"
-    parole = base.trascrivi(campioni, "", req.get("lingua") or "it") if accurata else parakeet(campioni)
+    modello = carica_parakeet()
+    if req.get("motore") == "accurata":
+        parole = [list(p) for p in base.trascrivi(campioni, "", req.get("lingua") or "it")]
+    elif modello:
+        parole = parakeet(modello, campioni)
+    else:
+        raise RuntimeError("Manca il modello per la trascrizione veloce.")
     if not parole:
         raise RuntimeError("Nella registrazione non è stato riconosciuto alcun parlato.")
+    parole = recupera(modello, campioni, tratti, parole)
     analisi = {"durata": round(len(campioni) / HZ, 1), "tratti": tratti,
                "parole": [[round(a, 2), round(b, 2), t] for a, b, t in parole]}
     file.write_text(json.dumps(analisi, ensure_ascii=False), "utf-8")

@@ -22,6 +22,8 @@ textarea { resize: vertical; }
 #registratore .nr-campo { flex: 0 1 20rem; min-width: 0; }
 .barra { height: 8px; margin-block: .75rem; border-radius: var(--raggio); background: var(--filo); overflow: hidden; }
 .barra i { display: block; height: 100%; background: var(--petrolio); transform-origin: left; transform: scaleX(0); transition: transform .2s; }
+#registratore small { color: var(--tenue); font-size: .9375rem; }
+#guidaOnline { margin-top: 1rem; }
 #percento { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 #riunioni { margin: 0; padding: 0; list-style: none; }

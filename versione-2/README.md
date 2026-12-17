@@ -11,6 +11,17 @@ Versione essenziale: registra la riunione, la trascrive sul computer, riconosce 
 
 Se il computer si blocca, resta quanto registrato fino a pochi secondi prima: apri la registrazione dall'elenco e premi **Trascrivi**.
 
+## Riunioni online
+
+1. In **Riunione** scegli **Online: microfono e computer**.
+2. Indossa le cuffie: senza, le voci degli altri entrano anche dal microfono.
+3. Premi **Registra**. Il browser chiede cosa condividere: scegli lo schermo intero, oppure la scheda della riunione se la segui nel browser, e attiva la condivisione dell'audio. Viene salvato solo l'audio.
+4. Controlla che la barra **Audio del computer** si muova quando parlano gli altri.
+
+Con lo schermo intero vengono registrati anche gli altri suoni del computer, come le notifiche. Non premere "Interrompi condivisione" prima della fine: da quel momento resterebbe solo il microfono.
+
+In alternativa registra dalla piattaforma e carica il file con **Usa un file audio**.
+
 ## Veloce o accurata
 
 | Modalità | Modello | Tempi |
@@ -19,6 +30,8 @@ Se il computer si blocca, resta quanto registrato fino a pochi secondi prima: ap
 | **Accurata** | Whisper large-v3-turbo | Può durare quasi quanto la riunione |
 
 Se il testo contiene molti errori, in fondo alla pagina puoi ripetere la trascrizione con l'altra modalità: le note restano, testo e speaker vengono sostituiti. Il modello veloce (490 MB) si scarica al primo avvio.
+
+Alla fine il programma cerca i punti in cui si sente parlare ma manca il testo, e li riprova. Se non riesce a capirli scrive **[incomprensibile]**: con il pulsante dell'orario li riascolti. Quando due persone parlano insieme di solito viene trascritta solo la voce più forte.
 
 ## Gli speaker
 
