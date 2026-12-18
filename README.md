@@ -1,5 +1,7 @@
 # Verbali Riunioni
 
+**Autori / Authors:** Enrico Bassi e Liceo Norberto Rosa
+
 [Italiano](#italiano) · [English](#english)
 
 ## Italiano

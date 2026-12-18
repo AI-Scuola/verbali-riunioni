@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Se usi o riprendi questo software, cita gli autori come indicato qui."
+type: software
+title: "Verbali Riunioni"
+abstract: "Registra una riunione scolastica, la trascrive sul computer riconoscendo chi parla e la esporta in Word. Software per le scuole italiane."
+authors:
+  - given-names: Enrico
+    family-names: Bassi
+  - name: "Liceo Norberto Rosa"
+repository-code: "https://github.com/AI-Scuola/verbali-riunioni"
+license: EUPL-1.2
