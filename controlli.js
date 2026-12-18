@@ -3,14 +3,13 @@
 // 0 tutto pronto, 1 il programma non può partire, 2 mancano le librerie, 3 manca la parte audio.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const QUI = path.dirname(fileURLToPath(import.meta.url));
-const NOME_MOTORE = 'Anonimizzatore_Studenti.html';
 const NODE_MINIMO = 20;
 
-const PROGRAMMA = ['server.js', 'pseudonimi.js', 'sospetti.js', 'ai.js', 'documento.js', 'package.json', 'public/index.html', 'public/app.js', 'public/stile.css', 'skill/verbale-scuola/SKILL.md', 'audio/trascrivi.py', 'audio/scarica_modelli.py', 'audio/pyproject.toml'];
-const LIBRERIE = ['node_modules/docx/package.json', 'node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2'];
+const PROGRAMMA = ['server.js', 'esporta.js', 'elabora.py', 'scarica_veloce.py', 'package.json', 'public/index.html', 'public/app.js', 'public/stile.css', 'audio/trascrivi.py', 'audio/scarica_modelli.py', 'audio/pyproject.toml'];
+const LIBRERIE = ['node_modules/docx/package.json'];
 // Dimensione minima in byte: un file più piccolo è un download interrotto.
 const MODELLI = {
   'modelli/segmentazione.onnx': 5_900_000,
@@ -26,13 +25,6 @@ const MODELLI = {
 export const pythonAudio = (radice = QUI) => path.join(radice, 'audio', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 const dimensione = (f) => { try { const s = fs.statSync(f); return s.isFile() ? s.size : -1; } catch { return -1; } };
-
-/** Percorso dello pseudonimizzatore: variabile d'ambiente, impostazioni, cartella del programma. */
-export function trovaMotore(radice = QUI, dati = process.env.VERBALI_DATI || path.join(radice, 'dati-locali')) {
-  let scelto;
-  try { scelto = JSON.parse(fs.readFileSync(path.join(dati, 'impostazioni.json'), 'utf8')).pseudonimizzatore; } catch { /* non configurato */ }
-  return [process.env.PSEUDONIMIZZATORE, scelto, path.join(radice, NOME_MOTORE)].find((f) => f && dimensione(f) > 0) || null;
-}
 
 function mancaAudio(radice) {
   const manca = Object.entries(MODELLI).filter(([f, min]) => dimensione(path.join(radice, f)) < min).map(([f]) => f);
@@ -52,7 +44,7 @@ function mancaAudio(radice) {
 }
 
 /** Elenco dei problemi: {id, blocca, testo, rimedio, manca}. Vuoto se è tutto pronto. */
-export async function controlla(radice = QUI, dati = undefined) {
+export async function controlla(radice = QUI) {
   const problemi = [];
   const assenti = (elenco) => elenco.filter((f) => dimensione(path.join(radice, f)) <= 0);
 
@@ -68,17 +60,6 @@ export async function controlla(radice = QUI, dati = undefined) {
   try { audio = mancaAudio(radice); } catch { audio = ['audio/.venv']; }
   if (audio.length) problemi.push({ id: 'audio', blocca: false, manca: audio, testo: 'La trascrizione non è disponibile: mancano dei file. Puoi comunque registrare.', rimedio: 'Collega il computer a Internet, chiudi il programma e riapri "Avvia Verbali.bat": scaricherà ciò che manca.' });
 
-  const motore = trovaMotore(radice, dati);
-  if (!motore) {
-    problemi.push({ id: 'pseudonimizzatore', blocca: false, manca: [NOME_MOTORE], testo: 'Lo pseudonimizzatore non è stato trovato: non puoi proteggere i nomi né usare l\'AI.', rimedio: `Copia ${NOME_MOTORE} nella cartella del programma.` });
-  } else if (!programma.includes('pseudonimi.js')) {
-    try {
-      const { caricaMotore } = await import(pathToFileURL(path.join(radice, 'pseudonimi.js')).href);
-      caricaMotore(motore);
-    } catch {
-      problemi.push({ id: 'pseudonimizzatore', blocca: false, manca: [], testo: 'Lo pseudonimizzatore è danneggiato o di una versione non riconosciuta.', rimedio: `Sostituisci ${motore} con una copia funzionante di ${NOME_MOTORE}.` });
-    }
-  }
   return problemi;
 }
 

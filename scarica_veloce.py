@@ -1,4 +1,4 @@
-"""Scarica una sola volta il modello veloce (Parakeet) in ../modelli/parakeet."""
+"""Scarica una sola volta il modello veloce (Parakeet) in modelli/parakeet."""
 import hashlib
 import shutil
 import tarfile
@@ -12,7 +12,7 @@ FILE = {"encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.tx
 
 
 def main() -> None:
-    dest = Path(__file__).resolve().parent.parent / "modelli" / "parakeet"
+    dest = Path(__file__).resolve().parent / "modelli" / "parakeet"
     dest.mkdir(parents=True, exist_ok=True)
     archivio = dest / "parakeet.parziale"
     urllib.request.urlretrieve(URL, archivio)

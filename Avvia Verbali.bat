@@ -30,14 +30,22 @@ uv sync --project audio --reinstall --quiet
 if not errorlevel 1 uv run --no-sync --project audio python audio\scarica_modelli.py
 
 :esito
-node controlli.js
+node controlli.js >nul 2>nul
 if %errorlevel%==1 goto fermo
 if %errorlevel%==2 goto fermo
+rem Il modello veloce e' facoltativo: se manca resta la modalita' accurata
+if exist modelli\parakeet\completo goto avvia
+if not exist audio\.venv\Scripts\python.exe goto avvia
+echo Scarico il modello per la trascrizione veloce: circa 490 MB, solo la prima volta.
+audio\.venv\Scripts\python.exe scarica_veloce.py || echo Download non riuscito: per ora usa la modalita' accurata.
+
+:avvia
 node server.js --apri
 pause
 exit /b 0
 
 :fermo
+node controlli.js
 echo.
 echo Il programma non puo' partire finche' non risolvi gli errori indicati sopra.
 pause

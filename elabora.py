@@ -1,6 +1,6 @@
 """Trascrive una registrazione e riconosce quando torna a parlare la stessa persona.
 
-Usa la lettura dell'audio, Whisper e i modelli della versione 1 (../audio, ../modelli).
+Usa la lettura dell'audio e Whisper di audio/trascrivi.py e i modelli in modelli/.
 Legge da stdin {"azione", "analisi", "voci", "audio", "wav", "motore"} e scrive su stdout una riga
 JSON per evento: {"fase", "avanzamento"}, {"risultato"} oppure {"errore"}.
 "trascrivi" fa tutto e salva l'analisi; "raggruppa" ridivide le voci in un attimo da quella.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "audio"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "audio"))
 import trascrivi as base  # noqa: E402
 
 HZ = base.HZ

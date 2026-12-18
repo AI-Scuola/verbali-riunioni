@@ -1,117 +1,142 @@
-// Dati inventati. Il flusso completo è provato con un finto Gemini locale.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { leggiNomi, Pseudonimi } from '../pseudonimi.js';
-import { trovaSospetti } from '../sospetti.js';
+import { pythonAudio } from '../controlli.js';
+import { componi, creaTesto, creaWord, fraseA } from '../esporta.js';
 
 const QUI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-let conf = {};
-try { conf = JSON.parse(fs.readFileSync(path.join(QUI, 'dati-locali/impostazioni.json'), 'utf8')); } catch { /* non configurato */ }
-const MOTORE = [process.env.PSEUDONIMIZZATORE, conf.pseudonimizzatore, path.join(QUI, 'Anonimizzatore_Studenti.html')].find((f) => f && fs.existsSync(f));
-const skip = MOTORE ? false : 'pseudonimizzatore non configurato';
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'verbali-'));
-const PW = 'password-di-prova';
-
-test('legge i nomi nei vari formati', () => {
-  assert.deepEqual(leggiNomi('Rossi;Mario\nBianchi\tGiulia Maria\nprof.ssa Anna Verdi (matematica)\nDott. Neri\nRossi, Mario\nRossi Mario, Bianchi Anna\n'), [
-    { last: 'Rossi', first: 'Mario' }, { last: 'Bianchi', first: 'Giulia Maria' }, { full: 'Anna Verdi' }, { full: 'Neri' },
-    { last: 'Rossi', first: 'Mario' }, { full: 'Rossi Mario' }, { full: 'Bianchi Anna' }]);
-  assert.deepEqual(leggiNomi('Profeta Sigismondo'), [{ full: 'Profeta Sigismondo' }]);
+const riunione = () => ({
+  titolo: 'Perché è così', durata: 70, noteGenerali: 'Città', unioni: { 3: 1 }, note: [{ t: 12, testo: 'Da verificare' }],
+  battute: [
+    { voce: 1, inizio: 0, fine: 9, testo: 'Sì, è già così.' },
+    { voce: 2, inizio: 10, fine: 20, testo: 'Però…' },
+    { voce: 3, inizio: 21, fine: 22, testo: 'Più tardi.', incerta: true },
+  ],
 });
 
-test('segnala i nomi sfuggiti e non le parole comuni', () => {
-  const t = 'Voce 1 (docente): Giulia non studia. Ieri Ferretti ha parlato con STU-ABC234. Marinelli è assente. La classe va bene. Esposto non viene.\n\nVoce 2: Va bene, a Settembre vediamo con Youssef Haddad.';
-  const s = trovaSospetti(t, ['Esposito'], []);
-  const p = s.filter((x) => x.probabile).map((x) => x.parola);
-  for (const n of ['Giulia', 'Ferretti', 'Youssef Haddad', 'Esposto']) assert.ok(p.includes(n), n);
-  assert.equal(s.find((x) => x.parola === 'Esposto').simile, 'Esposito');
-  assert.ok(s.some((x) => x.parola === 'Marinelli'), 'cognome ignoto a inizio frase');
-  for (const n of ['La', 'Voce', 'Settembre', 'Va', 'STU']) assert.ok(!s.some((x) => x.parola.split(' ').includes(n)), n);
-  assert.ok(!trovaSospetti(t, [], ['Ferretti']).some((x) => x.parola === 'Ferretti'));
+test('unioni e note seguono le frasi', () => {
+  const b = componi(riunione());
+  assert.deepEqual(b.map((x) => x.voce), [1, 2, 1]);
+  assert.deepEqual(b.map((x) => x.nota), ['', 'Da verificare', '']);
 });
 
-test('pseudonimizza e ripristina senza perdite', { skip }, async () => {
-  const p = new Pseudonimi(MOTORE, tmp());
-  assert.equal(await p.sblocca(PW), false);
-  assert.equal(await p.sblocca(PW, true), true);
-  await p.aggiungiNomi('Rossi;Mario\nRossi;Luca\nDe Luca;Anna');
-  const t = 'Rossi Mario e Anna De Luca, il 12 marzo 2026 e il 03/12/2025. Anche Rossi è citato. Tel 333 1234567.';
-  const a = await p.pseudonimizza(t);
-  for (const x of ['Rossi', 'Mario', 'Luca', 'Anna', '12 marzo', '03/12/2025', '1234567']) assert.ok(!a.testo.includes(x), x);
-  const b = p.ripristina(a.testo);
-  assert.equal(b.testo, t.replace('Anna De Luca', 'De Luca Anna'));
-  assert.deepEqual(b.sconosciuti, []);
-  assert.deepEqual(p.ripristina('STU-ZZZZZZ e STU-AB2 e STUDENTE').sconosciuti, ['STU-ZZZZZZ', 'STU-AB2']);
-  p.blocca();
-  await assert.rejects(p.pseudonimizza('x'), /bloccato/);
+test('una nota resta sulla sua frase anche se la successiva è vicina o la trascrizione viene ripetuta', () => {
+  assert.equal(fraseA([{ inizio: 0 }, { inizio: 1 }, { inizio: 1.4 }], 1), 1);
+  assert.equal(fraseA([{ inizio: 0 }, { inizio: 10.3 }], 10), 1);
+  assert.equal(fraseA([{ inizio: 5 }], 1), 0);
 });
 
-test('il backup passa da un archivio all\'altro e dà gli stessi codici', { skip }, async () => {
-  const a = new Pseudonimi(MOTORE, tmp());
-  await a.sblocca(PW, true);
-  await a.aggiungiNomi('Esposito;Francesco');
-  const codice = (await a.pseudonimizza('Francesco Esposito')).testo;
-  const b = new Pseudonimi(MOTORE, tmp());
-  assert.equal(await b.importa(JSON.parse(JSON.stringify(await a.backup()))), null);
-  assert.equal(await b.sblocca(PW), true);
-  assert.equal(b.ripristina(codice).testo, 'Esposito Francesco');
-  await assert.rejects(b.importa({ app: 'altro' }), /non è un backup/);
+test('il testo esportato conserva gli accenti', async () => {
+  const t = creaTesto(riunione());
+  assert.ok(t.startsWith('\uFEFFPerché è così'));
+  assert.match(t, /\[00:00:10\] Speaker 2: Però…\r\n {2}Nota: Da verificare/);
+  assert.match(t, /Speaker 1 \(\?\): Più tardi\./);
+  assert.equal((await creaWord(riunione())).subarray(0, 2).toString(), 'PK');
 });
 
-test('flusso completo: all\'AI non arrivano nomi, nel Word sì', { skip }, async (t) => {
-  let ricevuto;
-  const finto = http.createServer((req, res) => {
-    let s = '';
-    req.on('data', (d) => { s += d; }).on('end', () => {
-      ricevuto = { chiave: req.headers['x-goog-api-key'], corpo: JSON.parse(s) };
-      const testo = ricevuto.corpo.contents[0].parts[0].text;
-      const [c1] = testo.match(/STU-\w{6}/);
-      const data = testo.match(/\d+ \w+ 2026/)[0];
-      res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: `## 1. Andamento\n\nIl docente ${c1} interviene il ${data}.\n\n**Decisione:** recupero entro il 31/01/2031.\n\n| Attività | Responsabile |\n|---|---|\n| Recupero | ${c1} |` }] } }] }));
-    });
-  }).listen(0);
-  const dati = tmp();
-  const PORT = 4900 + Math.floor(Math.random() * 500);
-  const srv = spawn(process.execPath, ['server.js'], { cwd: QUI, env: { ...process.env, PORT, VERBALI_DATI: dati, PSEUDONIMIZZATORE: MOTORE, GEMINI_URL: `http://127.0.0.1:${finto.address().port}`, GEMINI_API_KEY: '' } });
-  t.after(() => { srv.kill(); finto.close(); });
-  await new Promise((ok) => { srv.stdout.once('data', ok); });
-  const url = `http://localhost:${PORT}`;
-  const api = async (m, p, b, h = { 'x-verbali': '1' }) => { const r = await fetch(`${url}/api/${p}`, { method: m, headers: h, body: b && JSON.stringify(b) }); return { s: r.status, j: await r.json() }; };
+const python = pythonAudio(QUI);
+const senzaPython = !fs.existsSync(python) && 'parte audio non installata';
 
-  assert.equal((await api('POST', 'riunioni', {}, {})).s, 403, 'senza intestazione');
-  assert.equal((await api('GET', 'stato', undefined, { origin: 'https://esempio.it' })).s, 403, 'da un altro sito');
-  assert.equal((await api('GET', 'riunioni/..%2f..')).s, 404);
-  const { id } = (await api('POST', 'riunioni', {})).j;
-  const f = path.join(dati, 'riunioni', id, 'riunione.json');
-  const r = JSON.parse(fs.readFileSync(f, 'utf8'));
-  r.battute = [{ voce: 1, inizio: 0, fine: 3, testo: 'Mario Rossi è migliorato dal 12 marzo 2026.' }, { voce: 2, inizio: 3, fine: 5, testo: 'Concordo, anche Ferretti.' }];
-  fs.writeFileSync(f, JSON.stringify(r));
-  await api('PATCH', `riunioni/${id}`, { voci: { 1: { nome: 'Verdi Paola', ruolo: 'docente' } }, nomi: 'Rossi;Mario', odg: 'Situazione di Mario Rossi', oraInizio: '15:00' });
-  assert.equal((await api('POST', `riunioni/${id}/pseudonimizza`, {})).s, 423, 'archivio bloccato');
-  await api('POST', 'sblocca', { password: PW, crea: true });
-  assert.equal((await api('POST', `riunioni/${id}/gemini`, { controllato: true })).s, 409, 'non ancora controllato');
-  const p = (await api('POST', `riunioni/${id}/pseudonimizza`, {})).j;
-  assert.ok(p.sospetti.some((x) => x.parola === 'Ferretti'));
-  await api('POST', `riunioni/${id}/sospetto`, { parola: 'Ferretti', azione: 'persona' });
-  await api('POST', 'impostazioni', { chiave: 'chiave-finta' });
-  assert.ok(!fs.readFileSync(path.join(dati, 'impostazioni.json'), 'utf8').includes('chiave-finta'), 'chiave cifrata');
-  assert.equal((await api('POST', `riunioni/${id}/gemini`, {})).s, 409, 'serve la conferma');
-  const v = await api('POST', `riunioni/${id}/gemini`, { controllato: true });
-  assert.equal(v.s, 200, JSON.stringify(v.j));
-  assert.equal(ricevuto.chiave, 'chiave-finta');
-  const inviato = JSON.stringify(ricevuto.corpo);
-  for (const x of ['Rossi', 'Mario', 'Verdi', 'Paola', 'Ferretti', '12 marzo']) assert.ok(!inviato.includes(x), `inviato: ${x}`);
-  assert.match(v.j.verbale, /Rossi Mario interviene il 12 marzo 2026/);
-  assert.deepEqual(v.j.controlli.dateNuove.length, 1, 'la data inventata dall\'AI viene segnalata');
-  const w = await fetch(`${url}/api/riunioni/${id}/word`);
-  assert.equal(w.status, 200);
-  fs.writeFileSync(path.join(dati, 'verbale.docx'), Buffer.from(await w.arrayBuffer()));
-  assert.equal((await api('DELETE', `riunioni/${id}`, {})).s, 200);
-  assert.ok(!fs.existsSync(path.dirname(f)));
+test('raggruppa: accenti intatti e stessa persona con lo stesso numero', { skip: senzaPython }, () => {
+  const cartella = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-'));
+  const file = path.join(cartella, 'analisi.json');
+  // quattro gruppi: 0 e 2 hanno la stessa impronta, 3 somiglia poco a tutti
+  fs.writeFileSync(file, JSON.stringify({
+    durata: 62,
+    tratti: [[0, 20, 0, [1, 0, 0]], [20, 40, 1, [0, 1, 0]], [40, 60, 2, [0.98, 0.199, 0]], [60, 61, 3, [0.1, 0.3, 0.949]]],
+    parole: [[1, 2, ' Perché'], [21, 22, ' Però'], [41, 42, ' Così'], [60.2, 60.8, ' Sì']],
+  }));
+  const chiedi = (voci) => {
+    const p = spawnSync(python, [path.join(QUI, 'elabora.py')], { input: JSON.stringify({ azione: 'raggruppa', analisi: file, voci }) });
+    return JSON.parse(p.stdout.toString('utf8')).risultato.battute;
+  };
+  const b = chiedi(0);
+  assert.deepEqual(b.map((x) => x.testo), ['Perché', 'Però', 'Così', 'Sì']);
+  assert.deepEqual(b.map((x) => x.voce), [1, 2, 1, 2]);
+  assert.deepEqual(b.map((x) => !!x.incerta), [false, false, false, true]);
+  const analisi = JSON.parse(fs.readFileSync(file)); // formato attuale: ogni tratto ha anche i secondi puliti
+  analisi.tratti = analisi.tratti.map((t) => [...t, t[1] - t[0]]);
+  fs.writeFileSync(file, JSON.stringify(analisi));
+  assert.deepEqual(chiedi(0), b);
+  assert.equal(new Set(chiedi(1).map((x) => x.voce)).size, 1);
+  assert.equal(new Set(chiedi(3).map((x) => x.voce)).size, 3);
+  fs.rmSync(cartella, { recursive: true });
+});
+
+test('i tratti di parlato senza testo vengono trovati e segnalati', { skip: senzaPython }, () => {
+  const codice = `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import elabora as e
+audio = np.full(e.HZ * 30, 0.1, 'f4')
+audio[e.HZ * 20:] = 0.0001
+tratti = [[0, 10, 0, None, 1], [12, 18, 0, None, 1], [22, 28, 0, None, 1]]
+parole = [[k / 2, k / 2 + 0.4, ' a'] for k in range(20)]
+print(json.dumps([e.buchi(tratti, parole, 30), [p for p in e.recupera(None, audio, tratti, parole) if '[' in p[2]]]))`;
+  const [buchi, segnati] = JSON.parse(spawnSync(python, ['-c', codice, QUI]).stdout.toString());
+  assert.deepEqual(buchi, [[12, 18], [22, 28]]);
+  assert.deepEqual(segnati, [[12, 18, ' [incomprensibile]']]); // il secondo è silenzio
+});
+
+test('il cambio di speaker cade nel punto giusto', { skip: !python && 'ambiente Python non installato' }, () => {
+  const codice = `import sys, json
+sys.path.insert(0, sys.argv[1])
+import elabora as e
+tratti = [(0, 2, 0), (4.0, 7, 1)]
+# dopo la pausa il primo motore fa iniziare "Grazie" a 2.0 invece che a 4.1
+accurata = [(0.2, 0.8, ' Siamo'), (0.8, 2.0, ' tutti'), (2.0, 2.6, ' Grazie'), (4.4, 5.0, ' preside')]
+precise = [[0.2, 0.8, ' Siamo'], [0.8, 1.8, ' tutti.'], [4.1, 4.4, ' Grazie'], [4.4, 5.0, ' preside.']]
+frase = [[0.2, 0.8, ' Siamo'], [0.8, 1.6, ' tutti'], [1.6, 2.2, ' qui.'], [2.3, 2.9, ' Grazie'], [2.9, 3.5, ' preside.']]
+testi = lambda b: [[u['voce'], u['testo']] for u in b]
+print(json.dumps([testi(e.componi(e.riallinea(accurata, precise), tratti)), testi(e.componi(frase, [(0, 1.7, 0), (1.7, 4, 1)]))]))`;
+  const [tempi, taglio] = JSON.parse(spawnSync(python, ['-c', codice, QUI]).stdout.toString());
+  assert.deepEqual(tempi, [[1, 'Siamo tutti'], [2, 'Grazie preside']]);
+  assert.deepEqual(taglio, [[1, 'Siamo tutti qui.'], [2, 'Grazie preside.']]);
+});
+
+test('server: registrazione a pezzi, note, unioni ed esportazione', async () => {
+  const dati = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-'));
+  const prova = net.createServer().listen(0, '127.0.0.1'); // una porta libera: se è occupata, il server esce subito
+  await once(prova, 'listening');
+  const PORT = String(prova.address().port);
+  prova.close();
+  await once(prova, 'close');
+  const p = spawn(process.execPath, [path.join(QUI, 'server.js')], { env: { ...process.env, VERBALI_DATI: dati, PORT } });
+  const chiuso = once(p, 'close'); // da subito: se il server esce prima, l'attesa finale non resta appesa
+  try {
+    await once(p.stdout, 'data');
+    const url = `http://127.0.0.1:${PORT}/api/`;
+    const api = async (method, coda, dati2) => (await fetch(url + coda, { method, headers: { 'x-verbali': '1' }, body: method === 'GET' ? undefined : JSON.stringify(dati2 || {}) })).json();
+    assert.equal((await fetch(`${url}riunioni`, { method: 'POST' })).status, 403);
+
+    const { id } = await api('POST', 'riunioni');
+    const pezzo = async (da, body) => (await fetch(`${url}riunioni/${id}/audio?da=${da}&est=webm`, { method: 'PUT', headers: { 'x-verbali': '1' }, body })).status;
+    assert.deepEqual([await pezzo(0, 'abc'), await pezzo(3, 'def'), await pezzo(3, 'def'), await pezzo(99, 'x')], [200, 200, 200, 409]);
+    const cartella = path.join(dati, 'riunioni', id);
+    assert.equal(fs.readFileSync(path.join(cartella, 'registrazione.webm'), 'utf8'), 'abcdef');
+
+    const f = path.join(cartella, 'riunione.json');
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f)), ...riunione(), unioni: {} }));
+    let r = await api('PATCH', `riunioni/${id}/nota`, { inizio: 10, testo: 'Nuova' });
+    assert.equal(r.battute[1].nota, 'Nuova');
+    r = await api('PATCH', `riunioni/${id}/speaker`, { voce: 1, con: 2 });
+    r = await api('PATCH', `riunioni/${id}/speaker`, { voce: 2, con: 3 });
+    assert.deepEqual(r.battute.map((b) => b.voce), [3, 3, 3]);
+    r = await api('PATCH', `riunioni/${id}/speaker`, { voce: 3 });
+    assert.deepEqual(r.battute.map((b) => b.voce), [1, 2, 3]);
+    assert.match(await (await fetch(`${url}riunioni/${id}/testo`)).text(), /Nota: Nuova/);
+    await api('DELETE', `riunioni/${id}`);
+    assert.equal(fs.existsSync(cartella), false);
+  } finally {
+    p.kill();
+    await chiuso;
+    fs.rmSync(dati, { recursive: true, force: true });
+  }
 });
