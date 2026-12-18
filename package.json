@@ -1,4 +1,6 @@
 {
+  "license": "EUPL-1.2",
+  "author": "Enrico Bassi e Liceo Norberto Rosa",
   "name": "verbali-riunioni",
   "version": "2.0.0",
   "private": true,

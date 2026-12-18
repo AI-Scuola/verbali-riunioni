@@ -90,3 +90,21 @@ Verbali Riunioni ("meeting minutes") records a school meeting, transcribes it lo
 - **Developers**: `npm start`, `npm test`. Default port 4331 (`PORT`). The previous version, with pseudonymisation and the AI step, is in the `versione-1` tag.
 
 Part of [AI a Scuola](https://github.com/AI-Scuola/aiascuola), a collection of software for schools.
+
+## Licenza e crediti
+
+Copyright © 2026 Enrico Bassi e Liceo Norberto Rosa.
+
+Verbali Riunioni è software libero, distribuito con licenza [EUPL-1.2](LICENSE) (European Union Public Licence): puoi usarlo, modificarlo e ridistribuirlo. Se distribuisci una versione modificata, o la fai usare ad altri in rete, devi renderne disponibile il codice con la stessa licenza o con una compatibile. Il programma è fornito senza garanzie. Il testo ufficiale in italiano è su [Joinup](https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12).
+
+La licenza non riguarda il logo del Liceo Norberto Rosa, né i componenti di terzi, che mantengono le proprie:
+
+- [docx](https://github.com/dolanmiu/docx) (MIT), installata con `npm`.
+- Modelli di trascrizione Parakeet (NVIDIA) e Whisper: non sono nel repository, vengono scaricati al primo avvio con le loro licenze.
+- Carattere Titillium Web: SIL Open Font License, testo in `public/immagine-coordinata/font/LICENZA-OFL.txt`.
+
+### License and credits
+
+Copyright © 2026 Enrico Bassi e Liceo Norberto Rosa.
+
+Verbali Riunioni is free software, released under the [EUPL-1.2](LICENSE). The licence does not cover the Liceo Norberto Rosa logo or third-party components, which keep their own licences (listed above).
