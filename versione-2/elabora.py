@@ -6,8 +6,10 @@ JSON per evento: {"fase", "avanzamento"}, {"risultato"} oppure {"errore"}.
 "trascrivi" fa tutto e salva l'analisi; "raggruppa" ridivide le voci in un attimo da quella.
 Il motore è "veloce" (Parakeet) oppure "accurata" (Whisper).
 """
+import difflib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -31,6 +33,7 @@ DUBBIO = 0.35  # somiglianza sotto la quale l'attribuzione è segnata come incer
 
 BUCO = 1.5  # secondi di parlato senza testo oltre i quali si riprova a trascrivere
 SILENZIO = 0.003  # sotto questo volume (-50 dB) è solo rumore di fondo
+SPOSTA = 1.2  # secondi entro cui il cambio di speaker si sposta sulla fine della frase o sulla pausa vicina
 
 
 def unitario(v):
@@ -215,7 +218,7 @@ def buchi(tratti, parole, durata: float):
     parlato, scritto = np.zeros(n, bool), np.zeros(n, bool)
     for a, b, *_ in tratti:
         parlato[int(a * 10):int(b * 10)] = True
-    for a, b, _ in parole:
+    for a, b, *_ in parole:
         scritto[max(0, int(a * 10) - 5):int(b * 10) + 5] = True
     estremi = np.flatnonzero(np.diff(np.r_[False, parlato & ~scritto, False])).reshape(-1, 2) / 10
     return [(float(a), float(b)) for a, b in estremi if b - a >= BUCO]
@@ -240,9 +243,89 @@ def recupera(modello, campioni, tratti, parole):
     return sorted(parole + aggiunte, key=lambda p: p[0])
 
 
+def riallinea(parole, precise):
+    """Dà alle parole di Whisper i tempi di Parakeet.
+
+    Dopo una pausa Whisper fa iniziare la parola troppo presto, anche di secondi: le prime parole
+    di chi prende la parola finirebbero a chi ha parlato prima. Il quarto valore dice se finisce una frase.
+    """
+    def nudo(p):
+        return re.sub(r"\W", "", p[2].lower())
+
+    fuori, usate = [], 0
+    for k in range(0, len(parole), 200):  # a blocchi, perché il confronto resti veloce
+        blocco = parole[k:k + 200]
+        limite = blocco[-1][1] + 5
+        fino = usate
+        while fino < len(precise) and precise[fino][0] < limite:
+            fino += 1
+        vicine = precise[usate:fino]
+        coppie = difflib.SequenceMatcher(None, [nudo(p) for p in blocco], [nudo(p) for p in vicine], autojunk=False)
+        for tipo, a1, a2, b1, b2 in coppie.get_opcodes():
+            for i in range(a1, a2):
+                a, b, testo = blocco[i]
+                frase = testo.strip()[-1:] in ".?!"
+                if b2 > b1 and not (tipo == "replace" and a2 == len(blocco)):
+                    p = vicine[b1 + (i - a1) * (b2 - b1) // (a2 - a1)]
+                    if abs(p[1] - b) < 5:
+                        a, b, frase = p[0], p[1], frase or p[2].strip()[-1:] in ".?!"
+                fuori.append([max(a, b - 0.3 - 0.08 * len(testo)), b, testo, frase])
+            if tipo == "equal":
+                ultima = usate + b2
+        if coppie.get_matching_blocks()[0].size:
+            usate = ultima
+    for p, q in zip(fuori, fuori[1:]):  # l'ordine del testo non cambia
+        q[0] = max(p[0], q[0])
+        q[1] = max(q[0], q[1])
+    return fuori
+
+
+def componi(parole, tratti):
+    """Unisce le parole in battute, una per ogni cambio di voce."""
+    tratti = sorted(tratti)
+    inizi = [t[0] for t in tratti]
+    voci = [base.voce_a((p[0] + p[1]) / 2, tratti, inizi) for p in parole]
+    # una parola isolata fra due della stessa voce è quasi sempre un errore di attribuzione
+    for i in range(1, len(voci) - 1):
+        if voci[i - 1] == voci[i + 1] != voci[i] and parole[i][1] - parole[i][0] < 0.5:
+            voci[i] = voci[i - 1]
+
+    def costo(k, i):
+        """Quanto è improbabile che la voce cambi prima della parola k, se il modello la cambia alla i."""
+        prima, dopo = parole[k - 1], parole[k]
+        frase = prima[2].strip()[-1:] in ".?!" or any(prima[3:])
+        return abs(dopo[0] - parole[i][0]) - frase - min(max(dopo[0] - prima[1], 0), 1)
+
+    cambi = [i for i in range(1, len(voci)) if voci[i] != voci[i - 1]]
+    for n, i in enumerate(cambi):
+        da = cambi[n - 1] + 1 if n else 1
+        a = cambi[n + 1] if n + 1 < len(cambi) else len(voci)
+        vicini = [k for k in range(da, a) if abs(parole[k][0] - parole[i][0]) <= SPOSTA]
+        k = min(vicini or [i], key=lambda k: costo(k, i))
+        voci[min(i, k):max(i, k)] = [voci[i] if k < i else voci[i - 1]] * abs(k - i)
+        cambi[n] = k
+
+    battute = []
+    for (a, b, testo, *_), v in zip(parole, voci):
+        u = battute[-1] if battute else None
+        lunga = u and (a - u["fine"] > 2.5 or (b - u["inizio"] > 60 and u["testo"].rstrip()[-1:] in ".?!"))
+        if u and u["voce"] == v and not lunga:
+            u["testo"] += testo
+            u["fine"] = round(b, 2)
+        else:
+            battute.append({"voce": v, "inizio": round(a, 2), "fine": round(b, 2), "testo": testo})
+    for u in battute:
+        u["testo"] = u["testo"].strip()
+    battute = [u for u in battute if u["testo"]]
+    ordine = {}  # numera le voci nell'ordine in cui intervengono
+    for u in battute:
+        u["voce"] = ordine.setdefault(u["voce"], len(ordine) + 1)
+    return battute
+
+
 def risultato(analisi, quante: int):
     tratti, incerti = raggruppa(analisi["tratti"], quante)
-    battute = base.componi(analisi["parole"], tratti)
+    battute = componi(analisi["parole"], tratti)
     for u in battute:
         mezzo = (u["inizio"] + u["fine"]) / 2
         if any(a <= mezzo <= b for a, b in incerti):
@@ -268,6 +351,8 @@ def main() -> None:
     modello = carica_parakeet()
     if req.get("motore") == "accurata":
         parole = [list(p) for p in base.trascrivi(campioni, "", req.get("lingua") or "it")]
+        if modello:
+            parole = riallinea(parole, parakeet(modello, campioni))
     elif modello:
         parole = parakeet(modello, campioni)
     else:
@@ -276,7 +361,7 @@ def main() -> None:
         raise RuntimeError("Nella registrazione non è stato riconosciuto alcun parlato.")
     parole = recupera(modello, campioni, tratti, parole)
     analisi = {"durata": round(len(campioni) / HZ, 1), "tratti": tratti,
-               "parole": [[round(a, 2), round(b, 2), t] for a, b, t in parole]}
+               "parole": [[round(a, 2), round(b, 2), *resto] for a, b, *resto in parole]}
     file.write_text(json.dumps(analisi, ensure_ascii=False), "utf-8")
     base.invia(risultato=risultato(analisi, quante))
 

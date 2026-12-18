@@ -29,6 +29,8 @@ In alternativa registra dalla piattaforma e carica il file con **Usa un file aud
 | **Veloce** (predefinita) | Parakeet TDT 0.6B v3 | Pochi minuti per un'ora di riunione |
 | **Accurata** | Whisper large-v3-turbo | Può durare quasi quanto la riunione |
 
+La modalità Accurata prende da Parakeet il momento esatto di ogni parola, perché Whisper dopo le pause lo anticipa e le prime parole di uno speaker finirebbero a quello precedente.
+
 Se il testo contiene molti errori, in fondo alla pagina puoi ripetere la trascrizione con l'altra modalità: le note restano, testo e speaker vengono sostituiti. Il modello veloce (490 MB) si scarica al primo avvio.
 
 Alla fine il programma cerca i punti in cui si sente parlare ma manca il testo, e li riprova. Se non riesce a capirli scrive **[incomprensibile]**: con il pulsante dell'orario li riascolti. Quando due persone parlano insieme di solito viene trascritta solo la voce più forte.

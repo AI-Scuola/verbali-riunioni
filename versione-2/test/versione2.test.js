@@ -85,6 +85,22 @@ print(json.dumps([e.buchi(tratti, parole, 30), [p for p in e.recupera(None, audi
   assert.deepEqual(segnati, [[12, 18, ' [incomprensibile]']]); // il secondo è silenzio
 });
 
+test('il cambio di speaker cade nel punto giusto', { skip: !python && 'ambiente Python non installato' }, () => {
+  const codice = `import sys, json
+sys.path.insert(0, sys.argv[1])
+import elabora as e
+tratti = [(0, 2, 0), (4.0, 7, 1)]
+# dopo la pausa il primo motore fa iniziare "Grazie" a 2.0 invece che a 4.1
+accurata = [(0.2, 0.8, ' Siamo'), (0.8, 2.0, ' tutti'), (2.0, 2.6, ' Grazie'), (4.4, 5.0, ' preside')]
+precise = [[0.2, 0.8, ' Siamo'], [0.8, 1.8, ' tutti.'], [4.1, 4.4, ' Grazie'], [4.4, 5.0, ' preside.']]
+frase = [[0.2, 0.8, ' Siamo'], [0.8, 1.6, ' tutti'], [1.6, 2.2, ' qui.'], [2.3, 2.9, ' Grazie'], [2.9, 3.5, ' preside.']]
+testi = lambda b: [[u['voce'], u['testo']] for u in b]
+print(json.dumps([testi(e.componi(e.riallinea(accurata, precise), tratti)), testi(e.componi(frase, [(0, 1.7, 0), (1.7, 4, 1)]))]))`;
+  const [tempi, taglio] = JSON.parse(spawnSync(python, ['-c', codice, QUI]).stdout.toString());
+  assert.deepEqual(tempi, [[1, 'Siamo tutti'], [2, 'Grazie preside']]);
+  assert.deepEqual(taglio, [[1, 'Siamo tutti qui.'], [2, 'Grazie preside.']]);
+});
+
 test('server: registrazione a pezzi, note, unioni ed esportazione', async () => {
   const dati = fs.mkdtempSync(path.join(os.tmpdir(), 'v2-'));
   const prova = net.createServer().listen(0, '127.0.0.1'); // una porta libera: se è occupata, il server esce subito
